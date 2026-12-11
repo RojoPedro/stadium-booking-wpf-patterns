@@ -1,62 +1,92 @@
-# Stadium Booking — Progetto di Studio Design Patterns (WPF + C# .NET 10)
+# 🏟️ Stadium Booking — Design Patterns Studio (WPF + C# .NET 10)
 
-Un'applicazione desktop reale in **C# e WPF puro (.NET 10, zero librerie "magiche")** pensata per essere letta, debuggata e studiata a fondo.
+Applicazione desktop in **C# e WPF puro (.NET 10)** pensata come **progetto di studio reale** sui Design Pattern della *Gang of Four*, senza librerie "magiche" o astrazioni nascoste: ogni meccanismo (`INotifyPropertyChanged`, `ICommand`, `event Action`, `Composition Root`, `Viewport3D`) è scritto esplicitamente per essere letto, debuggato e compreso riga per riga.
 
-## Come avviarlo ed eseguire i test
+---
 
+## ✨ Cosa fa l'applicazione
+
+* **3 eventi configurati con regole diverse:** *Partita di Campionato*, *Concerto Live* e *Finale / Derby*.
+* **Modello 3D modulare dello stadio (nativo WPF `Viewport3D`):** 6 blocchi cliccabili (*Curva Nord, Curva Sud, Tribuna Ovest, Tribuna Est, Tribuna VIP, Parterre/Campo*), colorati dinamicamente in base alla disponibilità, con **overlay flottante su hover** (nome settore, stato, posti residui, prezzo dinamico) e rotazione camera (slider + tasto destro).
+* **Carrello multi-riga & Checkout:** validazione aggregata **anti-overbooking**, ricevuta riepilogativa, aggiornamento live di colori 3D, incassi, occupazione e registro attività.
+* **Suite di 19 Unit Test (xUnit):** testa tutti i 4 pattern, il checkout e la disiscrizione anti-memory-leak (`Dispose`) senza dipendere dalla UI.
+
+---
+
+## 🧩 Architettura e Design Pattern inclusi
+
+La solution è divisa in **3 progetti** per separare fisicamente dominio/pattern dalla UI WPF:
+
+```mermaid
+flowchart LR
+    App["App.xaml.cs (Composition Root)"] --> Factory["EventCreatorFactory + StadiumEventCreator (Factory Method)"]
+    App --> Manager["BookingManager (Service + Observer Subject)"]
+    Factory --> Event["StadiumEvent"]
+    Event --> Strategy["IPricingStrategy (Strategy)"]
+    Panel["BookingPanelViewModel"] --> Decorator["ITicketOrder (Decorator Stack)"]
+    Panel --> Manager
+    Manager -- "event Action (Observer)" --> Stats["StatsViewModel (IDisposable)"]
+    Manager -- "event Action (Observer)" --> Log["ActivityLogViewModel (IDisposable)"]
+    Manager -- "event Action (Observer)" --> Cart["CartViewModel (IDisposable)"]
+    Manager -- "event Action (Observer)" --> Main["MainViewModel → Stadium3DControl"]
+```
+
+| Pattern | Categoria | Dove si trova | Ruolo nel progetto |
+| :--- | :--- | :--- | :--- |
+| **Strategy** | Comportamentale | [`src/StadiumBooking.Core/Patterns/Strategy/`](src/StadiumBooking.Core/Patterns/Strategy/) | Calcola prezzi diversi per *Partita*, *Concerto* (+10% < 30% posti) e *Derby/Finale* (1.5× + surge +20% < 20% posti) senza `switch` in `StadiumEvent`. |
+| **Factory Method** (+ Simple Factory) | Creazionale | [`src/StadiumBooking.Core/Patterns/Factory/`](src/StadiumBooking.Core/Patterns/Factory/) | `StadiumEventCreator` delega alle sottoclassi la configurazione coerente di settori aperti/capienze (es. *Parterre* aperto solo al Concerto) e `IPricingStrategy`. `EventCreatorFactory` mappa `EventType` → Creator. |
+| **Decorator** | Strutturale | [`src/StadiumBooking.Core/Patterns/Decorator/`](src/StadiumBooking.Core/Patterns/Decorator/) | Impila dinamicamente extra opzionali su `BaseTicketOrder` (*Assicurazione +12€*, *Fast Track +8€*, *Lounge VIP +35€*) aggiornando prezzo e descrizione a runtime. |
+| **Observer** | Comportamentale | [`src/StadiumBooking.Core/Services/BookingManager.cs`](src/StadiumBooking.Core/Services/BookingManager.cs) | `BookingManager` espone `event Action<...>` nativi C# a cui si iscrivono in modo disaccoppiato Vista 3D, Statistiche, Carrello e Registro Attività, con disiscrizione esplicita `-=` in `Dispose()`. |
+
+---
+
+## 📖 Ordine consigliato per studiare il codice
+
+1. **Dominio puro (zero WPF):** [`src/StadiumBooking.Core/Domain/`](src/StadiumBooking.Core/Domain/) (`SectorState`, `StadiumEvent`, `CartItem`, `Booking`)
+2. **Strategy:** [`IPricingStrategy.cs`](src/StadiumBooking.Core/Patterns/Strategy/IPricingStrategy.cs) → le 3 implementazioni concrete
+3. **Factory Method + Simple Factory:** [`StadiumEventCreator.cs`](src/StadiumBooking.Core/Patterns/Factory/StadiumEventCreator.cs) → i 3 Creator → [`EventCreatorFactory.cs`](src/StadiumBooking.Core/Patterns/Factory/EventCreatorFactory.cs)
+4. **Decorator:** [`ITicketOrder.cs`](src/StadiumBooking.Core/Patterns/Decorator/ITicketOrder.cs) → `BaseTicketOrder` e i 3 Decorator → guarda `BuildCurrentOrder()` in [`BookingPanelViewModel.cs`](src/StadiumBooking.Wpf/ViewModels/BookingPanelViewModel.cs)
+5. **Observer + Carrello/Checkout:** [`BookingManager.cs`](src/StadiumBooking.Core/Services/BookingManager.cs) → poi i subscriber con `IDisposable` (`StatsViewModel`, `ActivityLogViewModel`, `CartViewModel`)
+6. **Composition Root & MVVM esplicito:** [`App.xaml.cs`](src/StadiumBooking.Wpf/App.xaml.cs), [`ViewModelBase.cs`](src/StadiumBooking.Wpf/Infrastructure/ViewModelBase.cs), [`RelayCommand.cs`](src/StadiumBooking.Wpf/Infrastructure/RelayCommand.cs)
+7. **3D nativo WPF isolato nella View:** [`StadiumMeshBuilder.cs`](src/StadiumBooking.Wpf/Rendering3D/StadiumMeshBuilder.cs) e [`Stadium3DControl.xaml.cs`](src/StadiumBooking.Wpf/Rendering3D/Stadium3DControl.xaml.cs)
+8. **Unit Test:** [`tests/StadiumBooking.Tests/`](tests/StadiumBooking.Tests/)
+
+In [`docs/`](docs/) trovi anche il [documento di design](docs/design.md) e il [piano di implementazione](docs/implementation-plan.md).
+
+---
+
+## 🚀 Come eseguire il progetto
+
+### Prerequisiti
+* **.NET 10 SDK**
+* **Windows** per avviare l'interfaccia grafica WPF *(su macOS/Linux puoi comunque leggere il codice e compilare/studiare `StadiumBooking.Core`)*
+
+### Comandi rapidi
 ```powershell
-# Compila l'intera solution
+# 1. Compila tutta la solution
 dotnet build StadiumBookingWpf.sln
 
-# Esegue tutti gli unit test sui 4 pattern e sui ViewModel Observer
+# 2. Lancia tutti i 19 unit test
 dotnet test StadiumBookingWpf.sln
 
-# Avvia l'app WPF con lo stadio 3D interattivo
+# 3. Avvia l'applicazione desktop WPF (con stadio 3D interattivo)
 dotnet run --project src/StadiumBooking.Wpf
 ```
 
 ---
 
-## Ordine consigliato di lettura (Guida allo studio)
+## 📁 Struttura della Solution
 
-Segui questo percorso per leggere l'architettura dall'interno verso l'esterno:
-
-### 1. Il Dominio (`src/StadiumBooking.Core/Domain/`)
-* `SectorId.cs`, `EventType.cs`, `SectorState.cs`, `StadiumEvent.cs`
-* Nota che **`StadiumBooking.Core` non ha alcun riferimento a WPF**: compila su `net10.0` puro!
-
-### 2. Pattern #1 — Strategy (`src/StadiumBooking.Core/Patterns/Strategy/`)
-* `IPricingStrategy.cs` (interfaccia)
-* `ChampionshipMatchPricingStrategy.cs`, `LiveConcertPricingStrategy.cs`, `DerbyFinalPricingStrategy.cs`
-* **Cosa osservare:** `StadiumEvent` delega il calcolo del prezzo a `IPricingStrategy` senza nessun `switch` sul tipo di evento. Nel *Derby* e nel *Concerto* scatta anche il surge pricing dinamico quando restano pochi posti.
-
-### 3. Pattern #2 — Factory Method + Simple Factory (`src/StadiumBooking.Core/Patterns/Factory/`)
-* `StadiumEventCreator.cs` (Creator astratto con i Factory Method `CreatePricingStrategy()` e `CreateSectors()`)
-* `ChampionshipMatchCreator.cs`, `LiveConcertCreator.cs`, `DerbyFinalCreator.cs` (Concrete Creators)
-* `EventCreatorFactory.cs` (Simple Factory usata dalla Composition Root / `BookingManager`)
-* **Cosa osservare:** ogni creator costruisce un evento coerente (es. il *Concerto* apre il Parterre, la *Partita* lo chiude, il *Derby* parte già in prevendita).
-
-### 4. Pattern #3 — Decorator (`src/StadiumBooking.Core/Patterns/Decorator/`)
-* `ITicketOrder.cs` (interfaccia) + `BaseTicketOrder.cs` (cuore della matrioska)
-* `CancellationInsuranceDecorator.cs`, `FastTrackDecorator.cs`, `VipLoungeDecorator.cs`
-* **Dove vengono impilati:** guarda `BookingPanelViewModel.BuildCurrentOrder()` in `src/StadiumBooking.Wpf/ViewModels/BookingPanelViewModel.cs`. Spuntando le checkbox in UI vedi prezzo e descrizione aggiornarsi in tempo reale.
-
-### 5. Pattern #4 — Observer (`src/StadiumBooking.Core/Services/BookingManager.cs`)
-* `BookingManager` è il **servizio applicativo** (Subject) che gestisce Carrello, validazione anti-overbooking, Checkout ed espone gli eventi C# nativi `ActiveEventChanged`, `CartChanged`, `BookingConfirmed`.
-* **I Subscriber (Observer):**
-  * `StatsViewModel.cs` (KPI incasso/occupazione)
-  * `ActivityLogViewModel.cs` (registro attività in basso)
-  * `CartViewModel.cs` (carrello) e `MainViewModel.cs` (aggiorna i settori → colori 3D)
-* **Anti-memory-leak:** guarda il metodo `Dispose()` su `StatsViewModel`, `ActivityLogViewModel` e `CartViewModel`, dove viene fatto `-=` su ogni evento!
-
-### 6. Composition Root & MVVM Puro (`src/StadiumBooking.Wpf/`)
-* `App.xaml.cs`: **Composition Root esplicita** — qui vedi tutti i `new` in 15 righe chiare e `Dispose()` su `OnExit`.
-* `Infrastructure/ViewModelBase.cs` e `RelayCommand.cs`: implementazioni manuali di `INotifyPropertyChanged` e `ICommand` senza librerie esterne.
-* `Rendering3D/StadiumMeshBuilder.cs` e `Stadium3DControl.xaml.cs`: motore 3D nativo WPF (`Viewport3D`) con `VisualTreeHelper.HitTest` per hover overlay e click, completamente separato dai pattern.
-
-### 7. Unit Test (`tests/StadiumBooking.Tests/`)
-* `PricingStrategyTests.cs` — verifica Strategy e protezione divisione per zero.
-* `EventFactoryTests.cs` — verifica Factory Method e Simple Factory.
-* `TicketDecoratorTests.cs` — verifica composizione multipla di Decorator.
-* `BookingManagerTests.cs` — verifica Observer, Carrello, anti-overbooking aggregato e cambio evento.
-* `ViewModelObserverTests.cs` — verifica l'aggiornamento live dei ViewModel e la reale disiscrizione (`-=`) su `Dispose()`.
+```text
+StadiumBookingWpf/
+├── StadiumBookingWpf.sln
+├── README.md
+├── docs/
+│   ├── design.md
+│   └── implementation-plan.md
+├── src/
+│   ├── StadiumBooking.Core/     # net10.0 — Dominio, 4 Design Pattern, BookingManager (0 NuGet)
+│   └── StadiumBooking.Wpf/      # net10.0-windows — MVVM puro, Composition Root, 3D nativo (0 NuGet)
+└── tests/
+    └── StadiumBooking.Tests/    # xUnit — 19 test su pattern, anti-overbooking e Dispose
+```
