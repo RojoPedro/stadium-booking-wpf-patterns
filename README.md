@@ -1,5 +1,7 @@
 # 🏟️ Stadium Booking — Design Patterns Studio (WPF + C# .NET 10)
 
+[![CI](https://github.com/RojoPedro/stadium-booking-wpf-patterns/actions/workflows/ci.yml/badge.svg)](https://github.com/RojoPedro/stadium-booking-wpf-patterns/actions/workflows/ci.yml)
+
 Applicazione desktop in **C# e WPF puro (.NET 10)** pensata come **progetto di studio reale** sui Design Pattern della *Gang of Four*, senza librerie "magiche" o astrazioni nascoste: ogni meccanismo (`INotifyPropertyChanged`, `ICommand`, `event Action`, `Composition Root`, `Viewport3D`) è scritto esplicitamente per essere letto, debuggato e compreso riga per riga.
 
 ---
